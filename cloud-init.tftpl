@@ -1,0 +1,178 @@
+#cloud-config
+packages:
+  - git
+  - jq
+  - vim
+  - language-pack-en
+  - wget
+  - curl
+  - zip
+  - unzip
+  - podman
+
+write_files:
+  - path: "/etc/terraform-enterprise/certs/cert.pem"
+    permissions: "0644"
+    owner: "root:root"
+    content: |
+      ${server_cert}
+
+  - path: "/etc/terraform-enterprise/certs/key.pem"
+    permissions: "0600"
+    owner: "root:root"
+    content: |
+      ${private_key}
+
+  - path: "/etc/terraform-enterprise/certs/bundle.pem"
+    permissions: "0644"
+    owner: "root:root"
+    content: |
+      ${bundle_certs}
+
+  - path: "/etc/terraform-enterprise/config.yaml"
+    permissions: "0644"
+    owner: "root:root"
+    content: |
+      ---
+      apiVersion: "v1"
+      kind: "Pod"
+      metadata:
+        labels:
+          app: "terraform-enterprise"
+        name: "terraform-enterprise"
+      spec:
+        restartPolicy: "Never"
+        containers:
+        - image: "images.releases.hashicorp.com/hashicorp/terraform-enterprise:${tfe_image_tag}"
+          name: "terraform-enterprise"
+
+          env:
+          - name: "TFE_LICENSE"
+            value: "${tfe_license}"
+          - name: "TFE_HOSTNAME"
+            value: "${tfe_hostname}"
+          - name: "TFE_OPERATIONAL_MODE"
+            value: "external"
+          - name: "TFE_HTTP_PORT"
+            value: "8080"
+          - name: "TFE_HTTPS_PORT"
+            value: "8443"
+          - name: "TFE_ENCRYPTION_PASSWORD"
+            value: "${tfe_encryption_password}"
+          - name: "TFE_DISK_CACHE_VOLUME_NAME"
+            value: "terraform-enterprise_terraform-enterprise-cache"
+          - name: "TFE_TLS_CA_BUNDLE_FILE"
+            value: "/etc/ssl/private/terraform-enterprise/bundle.pem"
+          - name: "TFE_TLS_CERT_FILE"
+            value: "/etc/ssl/private/terraform-enterprise/cert.pem"
+          - name: "TFE_TLS_KEY_FILE"
+            value: "/etc/ssl/private/terraform-enterprise/key.pem"
+
+          # database settings
+          - name: "TFE_DATABASE_USER"
+            value: "postgres"
+          - name: "TFE_DATABASE_PASSWORD"
+            value: "${rds_password}"
+          - name: "TFE_DATABASE_HOST"
+            value: "${pg_address}"
+          - name: "TFE_DATABASE_NAME"
+            value: "${pg_dbname}"
+          - name: "TFE_DATABASE_PARAMETERS"
+            value: "sslmode=disable"
+
+          # bucket settings
+          - name: "TFE_OBJECT_STORAGE_TYPE"
+            value: "s3"
+          - name: "TFE_OBJECT_STORAGE_S3_REGION"
+            value: "${region}"
+          - name: "TFE_OBJECT_STORAGE_S3_BUCKET"
+            value: "${tfe_bucket}"
+          - name: "TFE_OBJECT_STORAGE_S3_USE_INSTANCE_PROFILE"
+            value: "true"
+
+          ports:
+          - containerPort: 8080
+            hostPort: 80
+          - containerPort: 8443
+            hostPort: 443
+          - containerPort: 9090
+            hostPort: 9090
+          securityContext:
+            capabilities:
+              add:
+              - "CAP_IPC_LOCK"
+            readOnlyRootFilesystem: true
+            seLinuxOptions:
+              type: "spc_t"
+          volumeMounts:
+          - mountPath: "/etc/ssl/private/terraform-enterprise"
+            name: "certs"
+          - mountPath: "/var/log/terraform-enterprise"
+            name: "log"
+          - mountPath: "/run"
+            name: "run"
+          - mountPath: "/tmp"
+            name: "tmp"
+          - mountPath: "/run/docker.sock"
+            name: "docker-sock"
+          - mountPath: "/var/cache/tfe-task-worker/terraform"
+            name: "terraform-enterprise_terraform-enterprise-cache-pvc"
+        volumes:
+        - hostPath:
+            path: "${certs_dir}"
+            type: "Directory"
+          name: "certs"
+        - emptyDir:
+            medium: "Memory"
+          name: "log"
+        - emptyDir:
+            medium: "Memory"
+          name: "run"
+        - emptyDir:
+            medium: "Memory"
+          name: "tmp"
+        - hostPath:
+            path: "/run/podman/podman.sock"
+            type: "File"
+          name: "docker-sock"
+        - name: "terraform-enterprise_terraform-enterprise-cache-pvc"
+          persistentVolumeClaim:
+            claimName: "terraform-enterprise_terraform-enterprise-cache"
+
+  - path: "/etc/terraform-enterprise/registry-token"
+    permissions: "0600"
+    owner: "root:root"
+    content: |
+      ${tfe_license}
+
+  - path: "/usr/local/bin/tfe-bootstrap.sh"
+    permissions: "0755"
+    owner: "root:root"
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+
+      LOG_FILE="/var/log/tfe-bootstrap.log"
+      exec > >(tee -a "$LOG_FILE") 2>&1
+
+      echo "==== TFE bootstrap starting ===="
+
+      REGISTRY_TOKEN_FILE="/etc/terraform-enterprise/registry-token"
+      IMAGE_TAG="${tfe_image_tag}"
+
+      echo "Logging into images.releases.hashicorp.com..."
+      cat "$REGISTRY_TOKEN_FILE" | podman login --username terraform images.releases.hashicorp.com --password-stdin
+
+      echo "Pulling TFE image: images.releases.hashicorp.com/hashicorp/terraform-enterprise:${tfe_image_tag}"
+      podman pull "images.releases.hashicorp.com/hashicorp/terraform-enterprise:${tfe_image_tag}"
+
+      echo "Starting TFE via podman kube play..."
+      podman kube play /etc/terraform-enterprise/config.yaml
+
+      echo "==== TFE bootstrap completed ===="
+
+runcmd:
+  - mkdir -p /etc/terraform-enterprise/certs
+  - chmod 755 /etc/terraform-enterprise/certs
+  - mkdir -p "${data_dir}"
+  - [ bash, -c, "/usr/local/bin/tfe-bootstrap.sh" ]
