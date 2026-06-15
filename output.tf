@@ -7,3 +7,8 @@ output "instance_public_dns" {
   description = "Public DNS of the EC2 instance"
   value       = aws_instance.this.public_dns
 }
+
+output "dns_record" {
+  description = "TFE DNS record for the instance"
+  value       = var.dns_record
+}

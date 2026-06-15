@@ -46,12 +46,17 @@ variable "tfe_image_tag" {
 
 variable "s3_bucket_name" {
   type        = string
-  description = "The name of the S3 bucket"
-  default     = "bucket-874348468461"
+  description = "The name of the S3 bucket (must be globally unique)"
 }
 
 variable "rds_password" {
   type        = string
   description = "The password for the RDS instance"
   default     = "Mystrongpassword123!"
+}
+
+variable "acme_server_url" {
+  type        = string
+  description = "ACME server URL for certificate provisioning"
+  default     = "https://acme-staging-v02.api.letsencrypt.org/directory"
 }

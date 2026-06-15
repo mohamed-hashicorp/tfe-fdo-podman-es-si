@@ -1,3 +1,16 @@
-tfe_image_tag = "v202503-1" # Example TFE version
-#tfe_license = "<YOUR_TFE_LICENSE_KEY>" # Uncomment and set your TFE license key if required
-tfe_encryption_password = "Mystrongpassword123" # Example encryption password
+region            = "eu-west-1"
+name              = "my-vm"
+instance_type     = "t2.large"
+hosted_zone_name  = "mohamed-abdelbaset.sbx.hashidemos.io"
+dns_record        = "server.mohamed-abdelbaset.sbx.hashidemos.io"
+s3_bucket_name    = "tfe-data-bucket-12345"  # Change to a globally unique name
+rds_password      = "Mystrongpassword123!"
+
+tfe_image_tag           = "v202503-1"
+tfe_license             = "<YOUR_TFE_LICENSE_KEY>"
+tfe_encryption_password = "Mystrongpassword123"
+
+# Use production Let's Encrypt URL when ready:
+# acme_server_url = "https://acme-v02.api.letsencrypt.org/directory"
+acme_server_url         = "https://acme-staging-v02.api.letsencrypt.org/directory"
+

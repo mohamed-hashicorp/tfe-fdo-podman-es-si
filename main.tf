@@ -20,7 +20,7 @@ provider "aws" {
 }
 
 provider "acme" {
-  server_url = "https://acme-staging-v02.api.letsencrypt.org/directory"
+  server_url = var.acme_server_url
 }
 
 # --- Data Sources to capture the latest Ubuntu AMI ---
@@ -84,14 +84,14 @@ resource "aws_iam_instance_profile" "ssm" {
   role = aws_iam_role.ssm.name
 }
 
-# --- Security Group (HTTP Only) ---
+# --- Security Group ---
 resource "aws_security_group" "web" {
   name        = "${var.name}-sg"
-  description = "Allow HTTP only"
+  description = "Allow inbound HTTPS and intra-group PostgreSQL"
   vpc_id      = data.aws_vpc.default.id
 
   ingress {
-    description = "HTTP"
+    description = "HTTPS"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
@@ -99,13 +99,12 @@ resource "aws_security_group" "web" {
   }
 
   ingress {
-    description = "postgresql from internal"
+    description = "PostgreSQL within the security group (EC2 to RDS)"
     from_port   = 5432
     to_port     = 5432
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    self        = true
   }
-
 
   egress {
     from_port   = 0
@@ -123,7 +122,6 @@ resource "aws_instance" "this" {
   vpc_security_group_ids      = [aws_security_group.web.id]
   associate_public_ip_address = true
   iam_instance_profile        = aws_iam_instance_profile.ssm.name
-  key_name                    = null
 
   root_block_device {
     volume_size = 100 # in GiB
@@ -197,41 +195,6 @@ resource "acme_certificate" "server" {
   }
 }
 
-# Store cert and ket in SSM Parameter Store
-resource "aws_ssm_parameter" "tls_cert" {
-  name  = "/tls/server/cert"
-  type  = "SecureString"
-  value = acme_certificate.server.certificate_pem
-}
-
-resource "aws_ssm_parameter" "tls_key" {
-  name  = "/tls/server/key"
-  type  = "SecureString"
-  value = acme_certificate.server.private_key_pem
-}
-
-# IAM Policy to allow EC2 instance to read TLS certs from SSM Parameter Store
-resource "aws_iam_role_policy" "ssm_tls_access" {
-  role = aws_iam_role.ssm.name
-
-  policy = jsonencode({
-    Version = "2012-10-17",
-    Statement = [
-      {
-        Effect = "Allow",
-        Action = [
-          "ssm:GetParameter",
-          "ssm:GetParameters"
-        ],
-        Resource = [
-          aws_ssm_parameter.tls_cert.arn,
-          aws_ssm_parameter.tls_key.arn,
-        ]
-      }
-    ]
-  })
-}
-
 # --- S3 Bucket ---
 resource "aws_s3_bucket" "example" {
   bucket = var.s3_bucket_name
@@ -302,6 +265,3 @@ resource "aws_db_subnet_group" "default" {
     Name = "${var.name}-db-subnet-group"
   }
 }
-
-# --- Data Source to get current AWS account info ---
-data "aws_caller_identity" "current" {}
