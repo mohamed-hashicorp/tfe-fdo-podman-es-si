@@ -214,3 +214,4 @@ runcmd:
   - chmod 755 /etc/terraform-enterprise/certs
   - mkdir -p "${data_dir}"
   - [ bash, -c, "/usr/local/bin/tfe-bootstrap.sh" ]
+  - [ bash, -c, "/usr/local/bin/tfe-admin-user.sh" ]

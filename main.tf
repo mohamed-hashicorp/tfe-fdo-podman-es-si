@@ -129,7 +129,7 @@ resource "aws_instance" "this" {
     encrypted   = true # optional but recommended
   }
 
-  user_data = templatefile("${path.module}/cloud-init.tftpl", {
+  user_data = base64gzip(templatefile("${path.module}/cloud-init.tftpl", {
     server_cert             = indent(6, acme_certificate.server.certificate_pem)
     private_key             = indent(6, acme_certificate.server.private_key_pem)
     bundle_certs            = indent(6, acme_certificate.server.issuer_pem)
@@ -146,7 +146,7 @@ resource "aws_instance" "this" {
     region                  = var.region
     email_address           = var.email_address
     tfe_admin_password      = var.tfe_admin_password
-  })
+  }))
 
   tags = { Name = var.name }
 }
