@@ -144,6 +144,8 @@ resource "aws_instance" "this" {
     rds_password            = var.rds_password
     tfe_bucket              = var.s3_bucket_name
     region                  = var.region
+    email_address           = var.email_address
+    tfe_admin_password      = var.tfe_admin_password
   })
 
   tags = { Name = var.name }

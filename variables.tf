@@ -60,3 +60,14 @@ variable "acme_server_url" {
   description = "ACME server URL for certificate provisioning"
   default     = "https://acme-staging-v02.api.letsencrypt.org/directory"
 }
+
+variable "email_address" {
+  type        = string
+  description = "Email address for TFE registration"
+  default     = "admin@example.com"
+}
+
+variable "tfe_admin_password" {
+  type        = string
+  description = "Password for the TFE admin user"
+}
